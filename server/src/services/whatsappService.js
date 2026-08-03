@@ -5,8 +5,12 @@ const axios = require('axios');
  * Integrated with Meta Graph API (WhatsApp Cloud API)
  */
 
-const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
-const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
+// Retrieve credentials dynamically to ensure compatibility with .env variable names
+const getCredentials = () => {
+    const token = process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN;
+    const phoneId = process.env.PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_NUMBER_ID;
+    return { token, phoneId };
+};
 
 /**
  * Sends the cookscape_review_request_media template to a customer
@@ -14,8 +18,10 @@ const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
  * @param {string} clientName - Customer name for the template parameter
  */
 exports.sendReviewTemplate = async (phoneNumber, clientName) => {
-    if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID) {
-        console.error('[WhatsApp] Missing credentials in .env');
+    const { token, phoneId } = getCredentials();
+
+    if (!token || !phoneId) {
+        console.error('[WhatsApp] Missing credentials in .env (WHATSAPP_TOKEN or WHATSAPP_ACCESS_TOKEN / PHONE_NUMBER_ID or WHATSAPP_PHONE_NUMBER_ID)');
         return { success: false, error: 'Missing credentials' };
     }
 
@@ -33,7 +39,7 @@ exports.sendReviewTemplate = async (phoneNumber, clientName) => {
         cleanPhone = '91' + cleanPhone;
     }
 
-    const url = `https://graph.facebook.com/v17.0/${PHONE_NUMBER_ID}/messages`;
+    const url = `https://graph.facebook.com/v17.0/${phoneId}/messages`;
 
     const data = {
         messaging_product: "whatsapp",
@@ -72,7 +78,7 @@ exports.sendReviewTemplate = async (phoneNumber, clientName) => {
     try {
         const response = await axios.post(url, data, {
             headers: {
-                'Authorization': `Bearer ${WHATSAPP_TOKEN}`,
+                'Authorization': `Bearer ${token}`,
                 'Content-Type': 'application/json'
             }
         });
@@ -91,8 +97,10 @@ exports.sendReviewTemplate = async (phoneNumber, clientName) => {
  * @param {string} message - Message body content
  */
 exports.sendPlainTextMessage = async (phoneNumber, message) => {
-    if (!WHATSAPP_TOKEN || !PHONE_NUMBER_ID) {
-        console.error('[WhatsApp] Missing credentials in .env');
+    const { token, phoneId } = getCredentials();
+
+    if (!token || !phoneId) {
+        console.error('[WhatsApp] Missing credentials in .env (WHATSAPP_TOKEN or WHATSAPP_ACCESS_TOKEN / PHONE_NUMBER_ID or WHATSAPP_PHONE_NUMBER_ID)');
         return { success: false, error: 'Missing credentials' };
     }
 
@@ -103,7 +111,7 @@ exports.sendPlainTextMessage = async (phoneNumber, message) => {
         cleanPhone = '91' + cleanPhone;
     }
 
-    const url = `https://graph.facebook.com/v17.0/${PHONE_NUMBER_ID}/messages`;
+    const url = `https://graph.facebook.com/v17.0/${phoneId}/messages`;
 
     const data = {
         messaging_product: "whatsapp",
@@ -119,7 +127,7 @@ exports.sendPlainTextMessage = async (phoneNumber, message) => {
     try {
         const response = await axios.post(url, data, {
             headers: {
-                'Authorization': `Bearer ${WHATSAPP_TOKEN}`,
+                'Authorization': `Bearer ${token}`,
                 'Content-Type': 'application/json'
             }
         });
