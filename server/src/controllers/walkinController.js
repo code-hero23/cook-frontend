@@ -102,6 +102,13 @@ const sanitizeData = (data) => {
     return cleaned;
 };
 
+const deriveWalkinStatus = ({ inTime, outTime, status }) => {
+    if (outTime) return 'COMPLETED';
+    if (inTime) return 'ACTIVE';
+    if (status === 'IN PROGRESS') return 'IN PROGRESS';
+    return status === 'ACTIVE' ? 'COMPLETED' : (status || 'COMPLETED');
+};
+
 // --- Walkin Hub Entries ---
 
 exports.getWalkins = async (req, res) => {
@@ -167,6 +174,8 @@ exports.createWalkin = async (req, res) => {
             return res.status(400).json({ error: "Duplicate entry: This contact has already visited today." });
         }
 
+        const normalizedStatus = deriveWalkinStatus({ inTime, outTime, status });
+
         // 2. Create Entry
         const entry = await prisma.walkinHubEntry.create({
             data: sanitizeData({
@@ -185,7 +194,7 @@ exports.createWalkin = async (req, res) => {
                 outTime,
                 remarks,
                 dateOfVisit: dateOfVisit ? new Date(dateOfVisit) : today,
-                status: status || 'ACTIVE'
+                status: normalizedStatus
             }),
             include: {
                 cre: { select: { id: true, name: true } },
@@ -221,10 +230,21 @@ exports.updateWalkin = async (req, res) => {
     try {
         const { id } = req.params;
         const { dateOfVisit, status, ...rest } = req.body;
+        const existing = await prisma.walkinHubEntry.findUnique({ where: { id } });
+
+        if (!existing) {
+            return res.status(404).json({ error: 'Walk-in entry not found' });
+        }
+
+        const normalizedStatus = deriveWalkinStatus({
+            inTime: rest.inTime ?? existing.inTime,
+            outTime: rest.outTime ?? existing.outTime,
+            status
+        });
         
         // If status is being set to COMPLETED, track the time for WhatsApp follow-up
         let outTimeMarkedAt = undefined;
-        if (status === 'COMPLETED') {
+        if (normalizedStatus === 'COMPLETED') {
             outTimeMarkedAt = new Date();
         }
 
@@ -232,7 +252,7 @@ exports.updateWalkin = async (req, res) => {
             where: { id },
             data: {
                 ...sanitizeData(rest),
-                status,
+                status: normalizedStatus,
                 outTimeMarkedAt,
                 dateOfVisit: dateOfVisit ? new Date(dateOfVisit) : undefined
             },
@@ -349,18 +369,23 @@ exports.bulkImportWalkins = async (req, res) => {
         const data = req.body;
         if (!Array.isArray(data)) return res.status(400).json({ error: "Expected an array" });
 
-        const sanitized = data.map(item => ({
-            clientName: item.clientName || 'Unnamed Client',
-            contactNumber: item.contactNumber || '0000000000',
-            showroom: item.showroom || 'MTRS',
-            project: item.project || '',
-            dateOfVisit: parseSpreadsheetDate(item.dateOfVisit) || new Date(),
-            inTime: sanitizeTime(item.inTime) || '',
-            outTime: sanitizeTime(item.outTime) || '',
-            remarks: item.remarks || '',
-            creId: item.creId || req.user.id,
-            status: item.status || 'ACTIVE'
-        }));
+        const sanitized = data.map(item => {
+            const inTime = sanitizeTime(item.inTime) || '';
+            const outTime = sanitizeTime(item.outTime) || '';
+
+            return {
+                clientName: item.clientName || 'Unnamed Client',
+                contactNumber: item.contactNumber || '0000000000',
+                showroom: item.showroom || 'MTRS',
+                project: item.project || '',
+                dateOfVisit: parseSpreadsheetDate(item.dateOfVisit) || new Date(),
+                inTime,
+                outTime,
+                remarks: item.remarks || '',
+                creId: item.creId || req.user.id,
+                status: deriveWalkinStatus({ inTime, outTime, status: item.status })
+            };
+        });
 
         const result = await prisma.walkinHubEntry.createMany({
             data: sanitized

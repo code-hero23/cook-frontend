@@ -108,7 +108,7 @@ export const downloadTemplate = async (type, options = {}) => {
     const showrooms = options.showrooms || ['MTRS', 'OMR', 'PORUR', 'COIMBATORE'];
     const bhs = options.bhs && options.bhs.length > 0 ? options.bhs : ['Leo Jenison', 'Sanghatamizh', 'Rajkumar', 'Pugazh', 'Shanmugham'];
     const statuses = ['Y', 'N'];
-    const walkinStatuses = ['ACTIVE', 'COMPLETED'];
+    const walkinStatuses = ['ACTIVE', 'IN PROGRESS', 'COMPLETED'];
 
     switch (type) {
         case 'walkin':
@@ -130,7 +130,7 @@ export const downloadTemplate = async (type, options = {}) => {
                 project: 'Villas',
                 showroom: 'MTRS',
                 bhName: bhs[0],
-                status: 'ACTIVE',
+                status: 'IN PROGRESS',
                 dateOfVisit: '01/04/2026',
                 inTime: '10:00',
                 outTime: '11:30',
@@ -250,7 +250,7 @@ export const downloadTemplate = async (type, options = {}) => {
                     formulae: [`Lists!$C$1:$C$${walkinStatuses.length}`],
                     showErrorMessage: true,
                     errorTitle: 'Invalid Status',
-                    error: 'Please select ACTIVE or COMPLETED'
+                    error: 'Please select ACTIVE, IN PROGRESS, or COMPLETED'
                 };
             }
 

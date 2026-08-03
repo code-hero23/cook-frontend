@@ -9,6 +9,23 @@ import { exportToExcel, readExcel, downloadTemplate } from '../../../shared/util
 import api from '../../../shared/utils/axios';
 import { formatDate } from '../../../shared/utils/dateFormatter';
 
+const deriveWalkinStatus = ({ inTime, outTime, status }) => {
+    if (outTime) return 'COMPLETED';
+    if (inTime) return 'ACTIVE';
+    if (status === 'IN PROGRESS') return 'IN PROGRESS';
+    return status === 'ACTIVE' ? 'COMPLETED' : (status || 'COMPLETED');
+};
+
+const getWalkinStatusClasses = (status) => {
+    if (status === 'ACTIVE') {
+        return 'bg-orange-500 text-white shadow-orange-200';
+    }
+    if (status === 'IN PROGRESS') {
+        return 'bg-amber-50 text-amber-700 border border-amber-200';
+    }
+    return 'bg-slate-100 text-slate-400 border border-slate-200/50';
+};
+
 const WalkinHub = ({ hideHeader = false }) => {
     const { walkins, stats, loading, bhs, cres, employees, addWalkin, updateWalkin, deleteWalkin } = useCRE();
     const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -36,7 +53,7 @@ const WalkinHub = ({ hideHeader = false }) => {
         outTime: '',
         remarks: '',
         dateOfVisit: new Date().toISOString().split('T')[0],
-        status: 'ACTIVE',
+        status: 'IN PROGRESS',
         creId: ''
     };
 
@@ -115,12 +132,16 @@ const WalkinHub = ({ hideHeader = false }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const payload = {
+            ...newEntry,
+            status: deriveWalkinStatus(newEntry)
+        };
         try {
             let res;
             if (editingWalkin) {
-                res = await updateWalkin(editingWalkin.id, newEntry);
+                res = await updateWalkin(editingWalkin.id, payload);
             } else {
-                res = await addWalkin(newEntry);
+                res = await addWalkin(payload);
             }
 
             if (res.success) {
@@ -189,7 +210,7 @@ const WalkinHub = ({ hideHeader = false }) => {
             outTime: walkin.outTime || '',
             remarks: walkin.remarks || '',
             dateOfVisit: walkin.dateOfVisit ? new Date(walkin.dateOfVisit).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
-            status: walkin.status || 'ACTIVE',
+            status: deriveWalkinStatus(walkin),
             creId: walkin.creId || '',
             bhName: walkin.bhName || '',
             bhId: walkin.bhId || ''
@@ -471,7 +492,7 @@ const WalkinHub = ({ hideHeader = false }) => {
                                                 </div>
                                             </td>
                                             <td className="px-8 py-6 text-center">
-                                                <div className={`inline-flex items-center px-4 py-2 rounded-2xl text-[9px] font-black uppercase tracking-[0.2em] shadow-sm ${w.status === 'ACTIVE' ? 'bg-orange-500 text-white shadow-orange-200' : 'bg-slate-100 text-slate-400 border border-slate-200/50'}`}>
+                                                <div className={`inline-flex items-center px-4 py-2 rounded-2xl text-[9px] font-black uppercase tracking-[0.2em] shadow-sm ${getWalkinStatusClasses(w.status)}`}>
                                                     {w.status === 'ACTIVE' && <Activity className="w-3 h-3 mr-2 animate-pulse" />}
                                                     {w.status}
                                                 </div>
@@ -624,7 +645,14 @@ const WalkinHub = ({ hideHeader = false }) => {
                                         <input 
                                             type="time" 
                                             value={newEntry.inTime}
-                                            onChange={(e) => setNewEntry({...newEntry, inTime: e.target.value})}
+                                            onChange={(e) => {
+                                                const inTime = e.target.value;
+                                                setNewEntry(prev => ({
+                                                    ...prev,
+                                                    inTime,
+                                                    status: deriveWalkinStatus({ ...prev, inTime })
+                                                }));
+                                            }}
                                             className={`w-full border rounded-2xl p-4 text-sm focus:outline-none focus:border-orange-500/50 ${isDark ? 'bg-white/5 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
                                         />
                                     </div>
@@ -633,7 +661,14 @@ const WalkinHub = ({ hideHeader = false }) => {
                                         <input 
                                             type="time" 
                                             value={newEntry.outTime}
-                                            onChange={(e) => setNewEntry({...newEntry, outTime: e.target.value})}
+                                            onChange={(e) => {
+                                                const outTime = e.target.value;
+                                                setNewEntry(prev => ({
+                                                    ...prev,
+                                                    outTime,
+                                                    status: deriveWalkinStatus({ ...prev, outTime })
+                                                }));
+                                            }}
                                             className={`w-full border rounded-2xl p-4 text-sm focus:outline-none focus:border-orange-500/50 ${isDark ? 'bg-white/5 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
                                         />
                                     </div>
@@ -644,6 +679,7 @@ const WalkinHub = ({ hideHeader = false }) => {
                                             onChange={(e) => setNewEntry({...newEntry, status: e.target.value})}
                                             className={`w-full border rounded-2xl p-4 text-sm focus:outline-none focus:border-orange-500/50 appearance-none bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22none%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cpath%20d%3D%22M5%207.5L10%2012.5L15%207.5%22%20stroke%3D%22%2364748b%22%20stroke-width%3D%221.66667%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E')] bg-no-repeat bg-[right_1rem_center] ${isDark ? 'bg-white/5 border-white/10 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'}`}
                                         >
+                                            <option value="IN PROGRESS">IN PROGRESS</option>
                                             <option value="ACTIVE">ACTIVE</option>
                                             <option value="COMPLETED">COMPLETED</option>
                                         </select>
@@ -902,7 +938,7 @@ const WalkinHub = ({ hideHeader = false }) => {
                                         </div>
                                         <div>
                                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Status</p>
-                                            <div className={`inline-flex items-center px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-widest ${viewingWalkin.status === 'ACTIVE' ? 'bg-orange-50 text-orange-600 border border-orange-200' : 'bg-emerald-50 text-emerald-600 border border-emerald-200'}`}>
+                                            <div className={`inline-flex items-center px-4 py-2 rounded-2xl text-[10px] font-black uppercase tracking-widest ${viewingWalkin.status === 'ACTIVE' ? 'bg-orange-50 text-orange-600 border border-orange-200' : viewingWalkin.status === 'IN PROGRESS' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-600 border border-emerald-200'}`}>
                                                 {viewingWalkin.status}
                                             </div>
                                         </div>
