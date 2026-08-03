@@ -4,6 +4,63 @@ const { sendFreezingMail } = require('../services/emailService');
 const { sendPlainTextMessage } = require('../services/whatsappService');
 const path = require('path');
 
+const projectRuntimeFieldSet = new Set(
+    prisma._runtimeDataModel?.models?.Project?.fields?.map((field) => field.name) || []
+);
+
+const parseSpreadsheetDate = (value) => {
+    if (value === undefined || value === null || value === "") return null;
+
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : value;
+    }
+
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+        const parsed = new Date(excelEpoch.getTime() + (value * 24 * 60 * 60 * 1000));
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    if (typeof value !== 'string') {
+        const parsed = new Date(value);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (isoMatch) {
+        const [, year, month, day] = isoMatch;
+        const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    const dayFirstMatch = trimmed.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+    if (dayFirstMatch) {
+        const [, day, month, year] = dayFirstMatch;
+        const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    const excelSerialMatch = trimmed.match(/^\d+(\.\d+)?$/);
+    if (excelSerialMatch) {
+        return parseSpreadsheetDate(Number(trimmed));
+    }
+
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const pickSupportedProjectFields = (data, allowedFields) => {
+    return Object.keys(data)
+        .filter((key) => allowedFields.includes(key) && projectRuntimeFieldSet.has(key))
+        .reduce((obj, key) => {
+            obj[key] = data[key];
+            return obj;
+        }, {});
+};
+
 // Get all projects
 // Get all projects (Optional: Filter by employee)
 
@@ -88,7 +145,7 @@ exports.createProject = async (req, res) => {
         if (data.deadline) data.deadline = new Date(data.deadline);
 
         // Clean up empty/whitespace strings for optional fields to avoid Unique Constraint errors
-        ['cpNumber', 'gstin', 'spouseName', 'spousePhone', 'location', 'businessHeadId', 'propertyType', 'scopeOfWork', 'leadSource', 'salesRep', 'faId', 'laId', 'unitNumber', 'block', 'floor', 'area', 'createdBy', 'variant', 'quoteLink', 'freezingMailNote'].forEach(field => {
+        ['cpNumber', 'gstin', 'googleMapsLink', 'spouseName', 'spousePhone', 'location', 'businessHeadId', 'propertyType', 'scopeOfWork', 'leadSource', 'salesRep', 'faId', 'laId', 'unitNumber', 'block', 'floor', 'area', 'createdBy', 'variant', 'quoteLink', 'freezingMailNote'].forEach(field => {
             if (!data[field] || (typeof data[field] === 'string' && data[field].trim() === "") || data[field] === "null" || data[field] === "undefined") {
                 data[field] = null; // Explicitly set to null to avoid Prisma unique constraint errors for empty strings
             } else if (typeof data[field] === 'string') {
@@ -145,7 +202,7 @@ exports.createProject = async (req, res) => {
         // --- FINAL SANITIZATION: Strict field whitelist for Prisma ---
         const validProjectFields = [
             'name', 'clientFirstName', 'clientLastName', 'clientEmail', 'clientPhone', 
-            'clientPassword', 'projectCode', 'location', 'budget', 'startDate', 'deadline', 
+            'clientPassword', 'projectCode', 'location', 'googleMapsLink', 'budget', 'startDate', 'deadline', 
             'timelineDuration', 'leadSource', 'status', 'priority', 'faId', 'businessHeadId', 
             'laId', 'spouseName', 'spousePhone', 'billingName', 'billingAddress', 
             'billingPhone', 'handingOverMonth', 'handingOverYear', 'propertyType', 
@@ -154,12 +211,7 @@ exports.createProject = async (req, res) => {
             'quoteLink', 'freezingMailNote', 'cpNumber', 'gstin'
         ];
 
-        const prismaData = Object.keys(data)
-            .filter(key => validProjectFields.includes(key))
-            .reduce((obj, key) => {
-                obj[key] = data[key];
-                return obj;
-            }, {});
+        const prismaData = pickSupportedProjectFields(data, validProjectFields);
 
         const project = await prisma.project.create({
             data: prismaData,
@@ -258,6 +310,12 @@ exports.getProjectById = async (req, res) => {
 exports.updateProject = async (req, res) => {
     try {
         const rawData = req.body;
+        let recipients = rawData.recipients;
+
+        if (typeof recipients === 'string') {
+            try { recipients = JSON.parse(recipients); }
+            catch (e) { recipients = recipients.split(',').map(r => r.trim()).filter(Boolean); }
+        }
 
         // Remove known relation/system fields that cause Prisma update errors
         const {
@@ -276,6 +334,10 @@ exports.updateProject = async (req, res) => {
             id,
             createdAt,
             updatedAt,
+            recipients: _recipients,
+            attachments: _attachments,
+            sendEmail: _sendEmail,
+            sendWhatsApp: _sendWhatsApp,
             ...cleanData
         } = rawData;
 
@@ -302,7 +364,7 @@ exports.updateProject = async (req, res) => {
         }
 
         // Clean empty optional fields
-        ['cpNumber', 'gstin', 'spouseName', 'spousePhone', 'location', 'businessHeadId', 'propertyType', 'scopeOfWork', 'leadSource', 'salesRep', 'faId', 'laId', 'unitNumber', 'block', 'floor', 'area', 'clientPassword'].forEach(field => {
+        ['cpNumber', 'gstin', 'googleMapsLink', 'spouseName', 'spousePhone', 'location', 'businessHeadId', 'propertyType', 'scopeOfWork', 'leadSource', 'salesRep', 'faId', 'laId', 'unitNumber', 'block', 'floor', 'area', 'clientPassword'].forEach(field => {
             if (data[field] === "" || (typeof data[field] === 'string' && data[field].trim() === "") || data[field] === "null" || data[field] === "undefined") {
                 if (field === 'clientPassword') {
                     delete data[field]; // Don't update password if empty
@@ -313,10 +375,11 @@ exports.updateProject = async (req, res) => {
                 data[field] = data[field].trim();
             }
         });
+
         // Strict Whitelist of scalar fields allowed in the update
         const allowedFields = [
             'projectCode', 'clientPassword', 'name', 'clientFirstName', 'clientLastName', 
-            'clientEmail', 'clientPhone', 'spouseName', 'spousePhone', 'location', 
+            'clientEmail', 'clientPhone', 'spouseName', 'spousePhone', 'location', 'googleMapsLink',
             'budget', 'paymentPercentage', 'cpNumber', 'billingName', 'billingAddress', 
             'billingPhone', 'gstin', 'latitude', 'longitude', 'startDate', 'deadline', 
             'handoverDate', 'handingOverMonth', 'handingOverYear', 'timelineDuration', 
@@ -326,12 +389,7 @@ exports.updateProject = async (req, res) => {
             'quoteLink', 'variant', 'woodworkAmount'
         ];
 
-        const safeData = {};
-        allowedFields.forEach(field => {
-            if (data[field] !== undefined) {
-                safeData[field] = data[field];
-            }
-        });
+        const safeData = pickSupportedProjectFields(data, allowedFields);
 
         const projectData = safeData;
 
@@ -364,6 +422,40 @@ exports.updateProject = async (req, res) => {
                 la: { select: { id: true, name: true, email: true } }
             } // Include for consistency
         });
+
+        const sendEmail = req.body.sendEmail === 'true' || req.body.sendEmail === true;
+        const sendWhatsApp = req.body.sendWhatsApp === 'true' || req.body.sendWhatsApp === true;
+
+        if (sendEmail && recipients && Array.isArray(recipients) && recipients.length > 0) {
+            try {
+                const files = req.files || [];
+                const emailAttachments = files.map(file => ({
+                    filename: file.originalname,
+                    path: file.path,
+                    cid: path.basename(file.filename)
+                }));
+
+                await sendFreezingMail({
+                    project,
+                    recipients,
+                    attachments: emailAttachments
+                });
+            } catch (emailError) {
+                console.error('[ProjectManager] Failed to send freezing mail on update:', emailError);
+            }
+        }
+
+        if (sendWhatsApp && project.faId && req.body.whatsappMessage) {
+            try {
+                await sendPlainTextMessage({
+                    employeeId: project.faId,
+                    text: req.body.whatsappMessage
+                });
+            } catch (whatsappError) {
+                console.error('[ProjectManager] Failed to send WhatsApp notification on update:', whatsappError);
+            }
+        }
+
         res.json(project);
     } catch (error) {
         console.error("PRISMA UPDATE ERROR", error);
@@ -616,21 +708,32 @@ exports.parseLocation = async (req, res) => {
 
         // 1. Resolve Short URL (e.g. maps.app.goo.gl)
         let resolvedUrl = url;
-        if (url.includes('goo.gl') || url.includes('maps.app.goo.gl')) {
+        if (url.includes('goo.gl') || url.includes('maps.app.goo.gl') || url.includes('maps.app')) {
             try {
                 const response = await axios.head(url, { maxRedirects: 5, validateStatus: null });
                 resolvedUrl = response.request.res.responseUrl || url;
                 console.log(`[GeoParser] resolved to: ${resolvedUrl}`);
             } catch (err) {
                 console.warn("[GeoParser] Failed to resolve short URL:", err.message);
+                try {
+                    const response = await axios.get(url, { maxRedirects: 5, validateStatus: null });
+                    resolvedUrl = response.request?.res?.responseUrl || resolvedUrl;
+                    console.log(`[GeoParser] fallback resolved to: ${resolvedUrl}`);
+                } catch (fallbackErr) {
+                    console.warn("[GeoParser] Fallback resolution failed:", fallbackErr.message);
+                }
             }
         }
 
         // 2. Extract Coordinates via Regex
         const patterns = [
-            /@(-?\d+\.\d+),(-?\d+\.\d+)/,       // https://.../@12.34,56.78...
-            /[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/,  // https://...?q=12.34,56.78
-            /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/    // Data parameters in embed URLs
+            /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,            // https://.../@12.34,56.78...
+            /[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,       // https://...?q=12.34,56.78
+            /[?&]query=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,   // https://...?query=12.34,56.78
+            /[?&]ll=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,      // https://...?ll=12.34,56.78
+            /[?&]center=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,  // https://...?center=12.34,56.78
+            /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,        // Embed/share data params
+            /(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/           // raw "lat,lng" text
         ];
 
         let lat, lng;
@@ -643,7 +746,7 @@ exports.parseLocation = async (req, res) => {
             }
         }
 
-        if (lat && lng) {
+        if (lat !== undefined && lng !== undefined && !Number.isNaN(lat) && !Number.isNaN(lng)) {
             res.json({ latitude: lat, longitude: lng, resolvedUrl });
         } else {
             res.status(422).json({ error: "Could not extract coordinates from this link." });
@@ -656,6 +759,13 @@ exports.parseLocation = async (req, res) => {
 };
 
 // Bulk Create Projects
+// exports.bulkCreateProjects = async (req, res) => {
+//     try {
+//         const projectsData = req.body;
+//         console.log(projectsData)
+//     }catch{
+    
+//     }}
 exports.bulkCreateProjects = async (req, res) => {
     try {
         const projectsData = req.body;
@@ -772,33 +882,13 @@ exports.bulkCreateProjects = async (req, res) => {
                 // Date Types
                 const dateFields = ['startDate', 'deadline', 'handoverDate'];
                 dateFields.forEach(field => {
-                    if (sanitizedData[field]) {
-                        let val = String(sanitizedData[field]).replace(/,/g, '-').replace(/\./g, '-'); // Handle "3,4,2026" or "3.4.2026"
-                        const d = new Date(val);
-                        if (!isNaN(d.getTime())) {
-                            sanitizedData[field] = d;
-                        } else {
-                            // Try parsing "D-M-YYYY" manually if standard parser fails
-                            const parts = val.split('-');
-                            if (parts.length === 3) {
-                                // Default to D-M-YYYY or M-D-YYYY check? Usually D-M-YYYY in India
-                                const day = parseInt(parts[0], 10);
-                                const month = parseInt(parts[1], 10) - 1;
-                                const year = parseInt(parts[2], 10);
-                                const d2 = new Date(year, month, day);
-                                sanitizedData[field] = !isNaN(d2.getTime()) ? d2 : null;
-                            } else {
-                                sanitizedData[field] = null;
-                            }
-                        }
-                    } else {
-                        sanitizedData[field] = null;
-                    }
+                    sanitizedData[field] = parseSpreadsheetDate(sanitizedData[field]);
                 });
 
                 // --- Whitelist Fields for Prisma ---
                 const validBaseFields = [
                     'name', 'clientFirstName', 'clientLastName', 'clientEmail', 'clientPhone',
+                    'spouseName', 'spousePhone', 'location',
                     'unitNumber', 'block', 'floor', 'area', 'budget',
                     'paymentPercentage', 'executionPercentage', 'cpNumber',
                     'billingName', 'billingAddress', 'billingPhone', 'gstin',

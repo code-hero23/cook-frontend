@@ -21,6 +21,32 @@ const ProjectDrawer = ({
   initialData,
   isEditing,
 }) => {
+  const extractCoordinatesFromMapUrl = (url) => {
+    if (!url) return null;
+
+    const patterns = [
+      /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+      /[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+      /[?&]query=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+      /[?&]ll=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+      /[?&]center=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+      /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+      /(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+    ];
+
+    for (const pattern of patterns) {
+      const match = url.match(pattern);
+      if (match) {
+        return {
+          latitude: match[1],
+          longitude: match[2],
+        };
+      }
+    }
+
+    return null;
+  };
+
   const { employees } = useApp();
   const [form, setForm] = useState(initialData);
   const [searchTerm, setSearchTerm] = useState("");
@@ -399,27 +425,32 @@ Project Created Successfully.
                     <div className="bg-purple-50/50 p-4 rounded-xl border border-purple-100 space-y-4">
                       <div className="flex gap-2">
                         <input
+                          name="googleMapsLink"
+                          value={form.googleMapsLink || ""}
                           placeholder="Paste link here (e.g. https://maps.app.goo.gl/...)"
                           className="flex-1 px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-purple-500 outline-none"
                           onChange={async (e) => {
                             const url = e.target.value;
+                            setForm((prev) => ({
+                              ...prev,
+                              googleMapsLink: url,
+                            }));
 
-                            // 1. Try Client-side Regex first (fastest)
-                            const coords =
-                              url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) ||
-                              url.match(/q=(-?\d+\.\d+),(-?\d+\.\d+)/);
+                            // 1. Try client-side extraction first
+                            const coords = extractCoordinatesFromMapUrl(url);
 
                             if (coords) {
                               setForm((prev) => ({
                                 ...prev,
-                                latitude: coords[1],
-                                longitude: coords[2],
+                                latitude: coords.latitude,
+                                longitude: coords.longitude,
                               }));
                               return;
                             }
 
-                            // 2. Try Backend Expansion (for short links)
+                            // 2. Try backend parsing for Google Maps URLs and share links
                             if (
+                              url.includes("google.") ||
                               url.includes("goo.gl") ||
                               url.includes("maps.app")
                             ) {
@@ -705,16 +736,15 @@ Project Created Successfully.
                     </div>
                   </section>
 
-                  {/* Section: Freezing Mail Details (Only for Create) */}
-                  {!isEditing && (
-                    <section className="bg-amber-50/50 p-6 rounded-3xl border border-amber-100/50 space-y-6">
+                  {/* Section: Freezing Mail Details */}
+                  <section className="bg-amber-50/50 p-6 rounded-3xl border border-amber-100/50 space-y-6">
                       <div className="flex items-center justify-between">
                         <h3 className="text-xs font-bold uppercase tracking-wider text-amber-600 flex items-center gap-2">
                           <span className="w-8 h-[1px] bg-amber-200"></span>{" "}
                           Freezing Mail Info
                         </h3>
                         <span className="px-2 py-1 bg-amber-100 text-amber-700 text-[10px] font-bold rounded-lg uppercase">
-                          Auto-Notify Team
+                          {isEditing ? "Editable On Update" : "Auto-Notify Team"}
                         </span>
                       </div>
 
@@ -1285,12 +1315,12 @@ Project Created Successfully.
                           placeholder="Message to FA..."
                         />
                         <p className="text-[9px] text-slate-400 mt-1">
-                          This message will be sent automatically to the FA on
-                          creation.
+                          {isEditing
+                            ? "You can update this message and resend notifications while editing."
+                            : "This message will be sent automatically to the FA on creation."}
                         </p>
                       </div>
                     </section>
-                  )}
                 </fieldset>
               </form>
             </div>

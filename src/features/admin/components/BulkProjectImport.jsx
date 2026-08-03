@@ -4,6 +4,47 @@ import * as XLSX from 'xlsx';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from '../../../shared/utils/axios';
 
+const padDatePart = (value) => String(value).padStart(2, '0');
+
+const formatDateForImport = (date) => {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+    return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
+};
+
+const normalizeImportedDate = (value) => {
+    if (value instanceof Date) {
+        return formatDateForImport(value);
+    }
+
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        const parsed = XLSX.SSF.parse_date_code(value);
+        if (parsed) {
+            return `${parsed.y}-${padDatePart(parsed.m)}-${padDatePart(parsed.d)}`;
+        }
+    }
+
+    if (typeof value !== 'string') {
+        return value === null || value === undefined ? "" : String(value).trim();
+    }
+
+    const trimmed = value.trim();
+    if (!trimmed) return "";
+
+    const slashMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (slashMatch) {
+        const [, day, month, year] = slashMatch;
+        return `${year}-${padDatePart(month)}-${padDatePart(day)}`;
+    }
+
+    const dashMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (dashMatch) {
+        const [, year, month, day] = dashMatch;
+        return `${year}-${padDatePart(month)}-${padDatePart(day)}`;
+    }
+
+    return trimmed;
+};
+
 const BulkProjectImport = ({ onClose, onSuccess }) => {
     const [file, setFile] = useState(null);
     const [previewData, setPreviewData] = useState([]);
@@ -27,7 +68,12 @@ const BulkProjectImport = ({ onClose, onSuccess }) => {
         reader.onload = (e) => {
             try {
                 const data = new Uint8Array(e.target.result);
-                const workbook = XLSX.read(data, { type: 'array' });
+                const workbook = XLSX.read(data, {
+                    type: 'array',
+                    cellDates: true,
+                    cellNF: false,
+                    cellText: false
+                });
                 const sheetName = workbook.SheetNames[0];
                 const worksheet = workbook.Sheets[sheetName];
                 const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
@@ -95,9 +141,9 @@ const BulkProjectImport = ({ onClose, onSuccess }) => {
                 laId: getVal(row, 'laId', 'LA', 'Layout Assistant'),
                 latitude: getVal(row, 'latitude', 'Lat'),
                 longitude: getVal(row, 'longitude', 'Lng'),
-                startDate: getVal(row, 'startDate', 'Start Date'),
-                deadline: getVal(row, 'deadline', 'End Date'),
-                handoverDate: getVal(row, 'handoverDate', 'Handover'),
+                startDate: normalizeImportedDate(row.startDate ?? row['Start Date']),
+                deadline: normalizeImportedDate(row.deadline ?? row['End Date']),
+                handoverDate: normalizeImportedDate(row.handoverDate ?? row.Handover),
                 handingOverMonth: getVal(row, 'handingOverMonth', 'Month'),
                 handingOverYear: getVal(row, 'handingOverYear', 'Year'),
                 timelineDuration: getVal(row, 'timelineDuration', 'Duration'),
@@ -106,7 +152,7 @@ const BulkProjectImport = ({ onClose, onSuccess }) => {
                 cpNumber: getVal(row, 'CP Code  ', 'cpNumber', 'CP Number'),
                 createdBy: getVal(row, 'createdBy', 'Created By', 'CreatedBy'),
             };
-
+            
             // Smart Name Splitting: If Name has both First and Last but we only got one column
             if (mappedRow.clientFirstName && !mappedRow.clientLastName) {
                 const parts = mappedRow.clientFirstName.split(/\s+/);
@@ -148,13 +194,13 @@ const BulkProjectImport = ({ onClose, onSuccess }) => {
 
             console.log("[BulkImport] Sending Payload:", rowsToSend);
             const res = await axios.post('/projects/bulk', rowsToSend);
+            console.log(res)
             console.log("[BulkImport] Server Full Response:", res);
             console.log("[BulkImport] Server Data:", res.data);
             setResults(res.data);
             setStep('result');
             // Remove immediate onSuccess call to let user see errors
             // if (onSuccess) onSuccess();
-
         } catch (error) {
             console.error(error);
             setErrors([error.response?.data?.error || "Upload failed"]);
@@ -347,6 +393,8 @@ const BulkProjectImport = ({ onClose, onSuccess }) => {
                                                         </td>
                                                         <td className="px-5 py-4">
                                                             <div className="text-slate-600 font-medium">{row.clientEmail}</div>
+                                                        </td>
+                                                        <td className="px-5 py-4">
                                                             <div className="text-slate-400">{row.clientPhone}</div>
                                                         </td>
                                                         <td className="px-5 py-4">

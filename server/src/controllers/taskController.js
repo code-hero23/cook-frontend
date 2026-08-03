@@ -21,7 +21,13 @@ exports.getTasks = async (req, res) => {
                 project: true, // Fetch full project details including location
                 employee: { select: { name: true } },
                 evidence: true, // Fetch evidence for real completion location
-                documents: true // Fetch linked documents
+                documents: true, // Fetch linked documents
+                ticket: {
+                    select: {
+                        id: true,
+                        ticketId: true
+                    }
+                }
             }
         });
         res.json(tasks);
@@ -131,32 +137,54 @@ exports.updateTask = async (req, res) => {
             ...allowedUpdates
         } = req.body;
 
-        // Sanitization: Unify Status Casing
-        if (allowedUpdates.status) {
-            allowedUpdates.status = allowedUpdates.status.toUpperCase();
-        }
-
-        // 1. Fetch current task to validate status transition
+        // 1. Fetch current task to check its status
         const currentTask = await prisma.task.findUnique({ where: { id: req.params.id } });
         if (!currentTask) {
             return res.status(404).json({ error: "Task not found" });
         }
 
-        // RULE: Strict Forward Progression Only
-        // PENDING (0) -> IN_PROGRESS (1) -> COMPLETED (2)
-        const statusValues = { 'PENDING': 0, 'IN_PROGRESS': 1, 'COMPLETED': 2 };
+        const normalizeDateOnly = (value) => {
+            if (!value) return "";
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime())) return "";
+            return date.toISOString().split("T")[0];
+        };
 
-        const currentVal = statusValues[currentTask.status] || 0;
-        const newVal = statusValues[allowedUpdates.status] || 0;
+        const editableFields = [
+            "title",
+            "projectId",
+            "employeeId",
+            "startDate",
+            "dueDate",
+            "priority",
+            "type",
+            "stage",
+            "description",
+        ];
 
-        // If trying to change status AND new status is "lower" (backward), block it
-        if (allowedUpdates.status && allowedUpdates.status !== currentTask.status) {
-            if (newVal < currentVal) {
-                return res.status(400).json({ error: `Action Forbidden: Cannot move task backward from ${currentTask.status} to ${allowedUpdates.status}.` });
-            }
+        const hasMeaningfulTaskEdit = editableFields.some((field) => {
+            if (!(field in allowedUpdates)) return false;
+
+            const incomingValue = field === "startDate" || field === "dueDate"
+                ? normalizeDateOnly(allowedUpdates[field])
+                : (allowedUpdates[field] ?? "");
+
+            const currentValue = field === "startDate" || field === "dueDate"
+                ? normalizeDateOnly(currentTask[field])
+                : (currentTask[field] ?? "");
+
+            return incomingValue !== currentValue;
+        });
+
+        // Business Rule: editing task details should reopen the task.
+        // Explicit status-only updates are still allowed and keep the requested status.
+        if (hasMeaningfulTaskEdit) {
+            allowedUpdates.status = 'PENDING';
+        } else if (allowedUpdates.status) {
+            allowedUpdates.status = allowedUpdates.status.toUpperCase();
         }
 
-        // 2. Update the task
+        // 3. Update the task
         const task = await prisma.task.update({
             where: { id: req.params.id },
             data: {
@@ -292,6 +320,26 @@ exports.updateTask = async (req, res) => {
 // Delete task
 exports.deleteTask = async (req, res) => {
     try {
+        const existingTask = await prisma.task.findUnique({
+            where: { id: req.params.id },
+            include: {
+                ticket: {
+                    select: {
+                        id: true,
+                        ticketId: true
+                    }
+                }
+            }
+        });
+
+        if (!existingTask) {
+            return res.status(404).json({ error: 'Task not found' });
+        }
+
+        if (existingTask.ticket) {
+            return res.status(400).json({ error: 'Helpdesk-linked issues cannot be deleted' });
+        }
+
         await prisma.task.delete({
             where: { id: req.params.id }
         });

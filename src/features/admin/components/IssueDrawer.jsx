@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 
 const IssueDrawer = ({ isOpen, onClose, initialData, isEditing, onSubmit, projects, employees, onDelete }) => {
     const [formData, setFormData] = useState(initialData);
+    const isHelpdeskLinkedIssue = Boolean(formData?.ticket?.id);
 
     useEffect(() => {
         setFormData(initialData);
@@ -155,9 +156,9 @@ const IssueDrawer = ({ isOpen, onClose, initialData, isEditing, onSubmit, projec
                                             onChange={handleChange}
                                             className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-medium text-slate-700"
                                         >
-                                            <option value="Low">Low</option>
-                                            <option value="Medium">Medium</option>
-                                            <option value="High">High</option>
+                                            <option value="LOW">Low</option>
+                                            <option value="MEDIUM">Medium</option>
+                                            <option value="HIGH">High</option>
                                         </select>
                                     </div>
 
@@ -171,9 +172,8 @@ const IssueDrawer = ({ isOpen, onClose, initialData, isEditing, onSubmit, projec
                                             onChange={handleChange}
                                             className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-medium text-slate-700"
                                         >
-                                            <option value="Pending">Pending</option>
+                                                  <option value="Pending">Pending</option>
                                             <option value="In Progress">In Progress</option>
-                                            <option value="Resolved">Resolved</option>
                                             <option value="Completed">Completed</option>
                                         </select>
                                     </div>
@@ -196,17 +196,31 @@ const IssueDrawer = ({ isOpen, onClose, initialData, isEditing, onSubmit, projec
                             {/* Footer */}
                             <div className="p-6 border-t border-slate-100 bg-slate-50 flex items-center justify-between sticky bottom-0">
                                 {isEditing && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (window.confirm("Are you sure you want to delete this issue?")) {
-                                                onDelete && onDelete(formData.id);
-                                            }
-                                        }}
-                                        className="px-4 py-2.5 rounded-xl border border-red-200 text-red-600 font-bold text-sm hover:bg-red-50 flex items-center gap-2 transition-colors"
-                                    >
-                                        <Trash2 size={16} /> Delete
-                                    </button>
+                                    <div>
+                                        <button
+                                            type="button"
+                                            disabled={isHelpdeskLinkedIssue}
+                                            onClick={() => {
+                                                if (isHelpdeskLinkedIssue) return;
+                                                if (window.confirm("Are you sure you want to delete this issue?")) {
+                                                    onDelete && onDelete(formData.id);
+                                                }
+                                            }}
+                                            className={`px-4 py-2.5 rounded-xl border font-bold text-sm flex items-center gap-2 transition-colors ${
+                                                isHelpdeskLinkedIssue
+                                                    ? "border-slate-200 text-slate-400 bg-slate-100 cursor-not-allowed"
+                                                    : "border-red-200 text-red-600 hover:bg-red-50"
+                                            }`}
+                                            title={isHelpdeskLinkedIssue ? "Helpdesk-linked issues cannot be deleted" : "Delete issue"}
+                                        >
+                                            <Trash2 size={16} /> Delete
+                                        </button>
+                                        {isHelpdeskLinkedIssue && (
+                                            <p className="mt-2 text-xs font-medium text-slate-500">
+                                                Delete is disabled for issues created from Helpdesk tickets.
+                                            </p>
+                                        )}
+                                    </div>
                                 )}
                                 <div className="flex gap-3 ml-auto">
                                     <button

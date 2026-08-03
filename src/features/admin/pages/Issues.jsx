@@ -1,14 +1,37 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useApp } from "../context/AppContext.jsx";
 import StatusBadge from "../components/common/StatusBadge.jsx";
-import { Plus, Pencil, Mail, Filter, Search as SearchIcon, X, Folder, MapPin, ArrowLeft, Eye, AlertTriangle, Upload } from "lucide-react";
+import {
+  Plus,
+  Pencil,
+  Mail,
+  Filter,
+  Search as SearchIcon,
+  X,
+  Folder,
+  MapPin,
+  ArrowLeft,
+  Eye,
+  AlertTriangle,
+  Upload,
+} from "lucide-react";
 import RefreshButton from "../../../shared/components/RefreshButton.jsx";
 import { formatDate } from "../../../shared/utils/dateFormatter";
 import { isTaskOverdue } from "../utils/dateUtils.js";
 
 import IssueStats from "../components/IssueStats.jsx";
 import IssueDrawer from "../components/IssueDrawer.jsx";
+
+const allowedRoles = [
+  "EMPLOYEE",
+  "SITE_SUPERVISOR",
+  "CLIENT_RELATIONSHIP_EXECUTIVE",
+  "BUSINESS_HEAD",
+  "LEAD_OPERATION",
+  "FA",
+  "LA",
+];
 
 const emptyIssue = {
   title: "",
@@ -17,13 +40,22 @@ const emptyIssue = {
   startDate: "",
   dueDate: "",
   status: "PENDING",
-  priority: "Medium",
+  priority: "MEDIUM",
   type: "ISSUE",
   description: "",
 };
 
 const Issues = () => {
-  const { tasks, projects, employees, addTask, updateTask, deleteTask, refreshData, loading } = useApp();
+  const {
+    tasks,
+    projects,
+    employees,
+    addTask,
+    updateTask,
+    deleteTask,
+    refreshData,
+    loading,
+  } = useApp();
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get("q") || "");
   const [activeFilter, setActiveFilter] = useState("All");
@@ -37,18 +69,35 @@ const Issues = () => {
 
   const user = JSON.parse(localStorage.getItem("user") || "{}");
   const isManager = (user.role || "").toUpperCase() === "MANAGER";
+  const assignableEmployees = employees.filter((emp) =>
+    allowedRoles.includes((emp.role || "").toUpperCase()),
+  );
 
   // Filter only Issues
-  const issuesOnly = tasks.filter((t) => (t.type || "").toUpperCase() === "ISSUE");
+  const issuesOnly = tasks.filter(
+    (t) => (t.type || "").toUpperCase() === "ISSUE",
+  );
 
   // Calculate Project Metrics (Issue Specific)
   const projectMetrics = useMemo(() => {
-    return projects.map(project => {
-      const projectIssues = issuesOnly.filter(t => t.projectId === project.id);
+    return projects.map((project) => {
+      const projectIssues = issuesOnly.filter(
+        (t) => t.projectId === project.id,
+      );
       const total = projectIssues.length;
-      const open = projectIssues.filter(t => (t.status || "").toUpperCase() !== 'COMPLETED' && (t.status || "").toUpperCase() !== 'RESOLVED').length;
-      const highPriority = projectIssues.filter(t => (t.priority || "").toUpperCase() === 'HIGH').length;
-      const resolved = projectIssues.filter(t => (t.status || "").toUpperCase() === 'RESOLVED' || (t.status || "").toUpperCase() === 'COMPLETED').length;
+      const open = projectIssues.filter(
+        (t) =>
+          (t.status || "").toUpperCase() !== "COMPLETED" &&
+          (t.status || "").toUpperCase() !== "RESOLVED",
+      ).length;
+      const highPriority = projectIssues.filter(
+        (t) => (t.priority || "").toUpperCase() === "HIGH",
+      ).length;
+      const resolved = projectIssues.filter(
+        (t) =>
+          (t.status || "").toUpperCase() === "RESOLVED" ||
+          (t.status || "").toUpperCase() === "COMPLETED",
+      ).length;
 
       // Calculate "health" or progress - for issues, lower open count is better, but let's show resolution rate
       const progress = total > 0 ? Math.round((resolved / total) * 100) : 100;
@@ -59,7 +108,7 @@ const Issues = () => {
         openCount: open,
         highPriorityCount: highPriority,
         resolvedCount: resolved,
-        progress
+        progress,
       };
     });
   }, [projects, issuesOnly]);
@@ -69,7 +118,9 @@ const Issues = () => {
 
     // Filter by Project if selected
     if (selectedProject) {
-      scopedIssues = scopedIssues.filter(t => t.projectId === selectedProject.id);
+      scopedIssues = scopedIssues.filter(
+        (t) => t.projectId === selectedProject.id,
+      );
     }
 
     // Filter by Search & Status
@@ -77,13 +128,27 @@ const Issues = () => {
       // 1. Search Query
       const project = projects.find((p) => p.id === t.projectId);
       const emp = employees.find((e) => e.id === t.employeeId);
-      const target = (t.title + (project?.name || "") + (emp?.name || "") + (t.id || "") + (t.description || "") + (t.status || "")).toLowerCase();
+      console.log(t.status)
+      const target = (
+        t.title +
+        (project?.name || "") +
+        (emp?.name || "") +
+        (t.id || "") +
+        (t.description || "") +
+        (t.status || "")
+      ).toLowerCase();
       const matchesSearch = target.includes(search.toLowerCase());
 
       // 2. Status Filter
       let matchesFilter = true;
-      if (activeFilter === "Open") matchesFilter = (t.status || "").toUpperCase() !== "COMPLETED" && (t.status || "").toUpperCase() !== "RESOLVED";
-      if (activeFilter === "Closed") matchesFilter = (t.status || "").toUpperCase() === "COMPLETED" || (t.status || "").toUpperCase() === "RESOLVED";
+      if (activeFilter === "Open")
+        matchesFilter =
+          (t.status || "").toUpperCase() !== "COMPLETED" &&
+          (t.status || "").toUpperCase() !== "RESOLVED";
+      if (activeFilter === "Closed")
+        matchesFilter =
+          (t.status || "").toUpperCase() === "COMPLETED" ||
+          (t.status || "").toUpperCase() === "RESOLVED";
 
       return matchesSearch && matchesFilter;
     });
@@ -95,16 +160,19 @@ const Issues = () => {
       return;
     }
 
-    const matchedProject = projects.find((project) => project.id === selectedProjectId || project.projectId === selectedProjectId);
+    const matchedProject = projects.find(
+      (project) =>
+        project.id === selectedProjectId ||
+        project.projectId === selectedProjectId,
+    );
     setSelectedProject(matchedProject || null);
   }, [projects, selectedProjectId]);
-
 
   const openCreate = () => {
     setForm(emptyIssue);
     // Auto-select project if we are inside a project view
     if (selectedProject) {
-      setForm(prev => ({ ...prev, projectId: selectedProject.id }));
+      setForm((prev) => ({ ...prev, projectId: selectedProject.id }));
     }
     setEditingId(null);
     setDrawerOpen(true);
@@ -112,11 +180,22 @@ const Issues = () => {
 
   const openEdit = (task) => {
     setForm({
+      ...emptyIssue,
       ...task,
       projectId: task.projectId || "",
       employeeId: task.employeeId || "",
-      startDate: (task.startDate || task.createdAt) ? new Date(task.startDate || task.createdAt).toISOString().split('T')[0] : "",
-      dueDate: task.dueDate ? new Date(task.dueDate).toISOString().split('T')[0] : "",
+      startDate:
+        task.startDate || task.createdAt
+          ? new Date(task.startDate || task.createdAt)
+              .toISOString()
+              .split("T")[0]
+          : "",
+      dueDate: task.dueDate
+        ? new Date(task.dueDate).toISOString().split("T")[0]
+        : "",
+      priority: (task.priority || "MEDIUM").toUpperCase(),
+      status: (task.status || "PENDING").toUpperCase().replace(/\s+/g, "_"),
+      type: "ISSUE",
     });
     setEditingId(task.id);
     setDrawerOpen(true);
@@ -128,8 +207,35 @@ const Issues = () => {
       return;
     }
 
-    if (editingId) updateTask(editingId, formData);
-    else addTask(formData);
+    const allowedFields = [
+      "title",
+      "projectId",
+      "employeeId",
+      "startDate",
+      "dueDate",
+      "status",
+      "priority",
+      "type",
+      "description",
+    ];
+
+    const payload = {};
+    allowedFields.forEach((key) => {
+      if (formData[key] !== undefined && formData[key] !== null) {
+        payload[key] = formData[key];
+      }
+    });
+
+    if (payload.startDate)
+      payload.startDate = new Date(payload.startDate).toISOString();
+    if (payload.dueDate)
+      payload.dueDate = new Date(payload.dueDate).toISOString();
+    payload.priority = (payload.priority || "MEDIUM").toUpperCase();
+    payload.status = (payload.status || "PENDING").toUpperCase();
+    payload.type = "ISSUE";
+
+    if (editingId) updateTask(editingId, payload);
+    else addTask(payload);
 
     const emp = employees.find((e) => e.id === formData.employeeId);
     if (emp) {
@@ -155,12 +261,15 @@ const Issues = () => {
   if (!selectedProject) {
     return (
       <div className="space-y-8 animate-in fade-in duration-500">
-
         {/* Global Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-black text-slate-800 tracking-tight">Issues Overview</h1>
-            <p className="text-slate-500 font-medium">Monitor project health and resolving bottlenecks.</p>
+            <h1 className="text-3xl font-black text-slate-800 tracking-tight">
+              Issues Overview
+            </h1>
+            <p className="text-slate-500 font-medium">
+              Monitor project health and resolving bottlenecks.
+            </p>
           </div>
 
           <div className="flex items-center gap-3">
@@ -186,7 +295,7 @@ const Issues = () => {
 
         {/* Projects Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {projectMetrics.map(p => (
+          {projectMetrics.map((p) => (
             <div
               key={p.id}
               onClick={() => setSelectedProject(p)}
@@ -196,35 +305,51 @@ const Issues = () => {
                 <div className="p-3 bg-rose-50 rounded-xl group-hover:bg-rose-500 transition-colors">
                   <AlertTriangle className="w-6 h-6 text-rose-500 group-hover:text-white" />
                 </div>
-                <div className={`px - 2 py - 1 rounded - lg text - xs font - bold ${p.openCount > 0 ? 'bg-orange-50 text-orange-600' : 'bg-emerald-50 text-emerald-600'} `}>
-                  {p.openCount > 0 ? `${p.openCount} Open` : 'All Clear'}
+                <div
+                  className={`px - 2 py - 1 rounded - lg text - xs font - bold ${p.openCount > 0 ? "bg-orange-50 text-orange-600" : "bg-emerald-50 text-emerald-600"} `}
+                >
+                  {p.openCount > 0 ? `${p.openCount} Open` : "All Clear"}
                 </div>
               </div>
 
-              <h3 className="text-lg font-bold text-slate-800 mb-1 line-clamp-1">{p.name}</h3>
+              <h3 className="text-lg font-bold text-slate-800 mb-1 line-clamp-1">
+                {p.name}
+              </h3>
               <p className="text-xs text-slate-500 font-medium mb-6 flex items-center gap-1">
-                <MapPin size={12} /> {p.location || 'No Location'}
+                <MapPin size={12} /> {p.location || "No Location"}
               </p>
 
               <div className="grid grid-cols-3 gap-2 mb-4">
                 <div className="bg-slate-50 rounded-lg p-2 text-center">
-                  <div className="text-lg font-black text-slate-800">{p.issueCount}</div>
-                  <div className="text-[10px] uppercase font-bold text-slate-400">Total</div>
+                  <div className="text-lg font-black text-slate-800">
+                    {p.issueCount}
+                  </div>
+                  <div className="text-[10px] uppercase font-bold text-slate-400">
+                    Total
+                  </div>
                 </div>
                 <div className="bg-rose-50 rounded-lg p-2 text-center">
-                  <div className="text-lg font-black text-rose-600">{p.highPriorityCount}</div>
-                  <div className="text-[10px] uppercase font-bold text-rose-400">High</div>
+                  <div className="text-lg font-black text-rose-600">
+                    {p.highPriorityCount}
+                  </div>
+                  <div className="text-[10px] uppercase font-bold text-rose-400">
+                    High
+                  </div>
                 </div>
                 <div className="bg-emerald-50 rounded-lg p-2 text-center">
-                  <div className="text-lg font-black text-emerald-600">{p.resolvedCount}</div>
-                  <div className="text-[10px] uppercase font-bold text-emerald-400">Fixed</div>
+                  <div className="text-lg font-black text-emerald-600">
+                    {p.resolvedCount}
+                  </div>
+                  <div className="text-[10px] uppercase font-bold text-emerald-400">
+                    Fixed
+                  </div>
                 </div>
               </div>
 
               {/* Progress Bar (Resolution Rate) */}
               <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
                 <div
-                  className={`h - full rounded - full transition - all duration - 500 ${p.progress === 100 ? 'bg-emerald-500' : 'bg-orange-500'} `}
+                  className={`h - full rounded - full transition - all duration - 500 ${p.progress === 100 ? "bg-emerald-500" : "bg-orange-500"} `}
                   style={{ width: `${p.progress}% ` }}
                 />
               </div>
@@ -241,9 +366,8 @@ const Issues = () => {
           onSubmit={handleSubmit}
           onDelete={handleDelete}
           projects={projects}
-          employees={employees}
+          employees={assignableEmployees}
         />
-
       </div>
     );
   }
@@ -262,9 +386,12 @@ const Issues = () => {
           </button>
           <div>
             <h1 className="text-2xl font-black text-slate-800 tracking-tight flex items-center gap-2">
-              {selectedProject.name} <span className="text-slate-300">/</span> Issues
+              {selectedProject.name} <span className="text-slate-300">/</span>{" "}
+              Issues
             </h1>
-            <p className="text-slate-500 font-medium text-sm">{selectedProject.location || "Project Site"}</p>
+            <p className="text-slate-500 font-medium text-sm">
+              {selectedProject.location || "Project Site"}
+            </p>
           </div>
         </div>
 
@@ -298,12 +425,16 @@ const Issues = () => {
         </div>
 
         {/* Filter Pills */}
-        <div className="flex bg-slate-50 p-1 rounded-xl">
+        <div className="inline-flex bg-slate-100 p-1 rounded-xl">
           {["All", "Open", "Closed"].map((f) => (
             <button
               key={f}
               onClick={() => setActiveFilter(f)}
-              className={`px - 4 py - 2 rounded - lg text - sm font - bold transition - all ${activeFilter === f ? "bg-white text-slate-800 shadow-sm" : "text-slate-400 hover:text-slate-600"} `}
+              className={`w-24 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                activeFilter === f
+                  ? "bg-white text-slate-800 shadow"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
             >
               {f}
             </button>
@@ -319,7 +450,10 @@ const Issues = () => {
               <span className="text-2xl">🎉</span>
             </div>
             <p className="text-slate-500 font-bold">No issues found.</p>
-            <button onClick={openCreate} className="text-indigo-600 text-sm font-bold mt-2 hover:underline">
+            <button
+              onClick={openCreate}
+              className="text-indigo-600 text-sm font-bold mt-2 hover:underline"
+            >
               Log the first issue
             </button>
           </div>
@@ -341,12 +475,21 @@ const Issues = () => {
                 const status = getStatus(t);
 
                 return (
-                  <div key={t.id} className="grid grid-cols-[80px_2fr_1.5fr_1.5fr_1fr_1fr_100px] items-center px-6 py-4 hover:bg-slate-50/50 transition-colors group border-b border-slate-50 last:border-0">
-                    <div className="font-mono text-xs text-orange-600 font-bold">#{t.id.slice(-4)}</div>
+                  <div
+                    key={t.id}
+                    className="grid grid-cols-[80px_2fr_1.5fr_1.5fr_1fr_1fr_100px] items-center px-6 py-4 hover:bg-slate-50/50 transition-colors group border-b border-slate-50 last:border-0"
+                  >
+                    <div className="font-mono text-xs text-orange-600 font-bold">
+                      #{t.id.slice(-4)}
+                    </div>
 
                     <div className="pr-4">
-                      <p className="font-bold text-slate-800 truncate text-sm">{t.title}</p>
-                      <p className="text-[11px] text-slate-400 truncate max-w-[200px] mt-0.5">{t.description || "No description provided."}</p>
+                      <p className="font-bold text-slate-800 truncate text-sm">
+                        {t.title}
+                      </p>
+                      <p className="text-[11px] text-slate-400 truncate max-w-[200px] mt-0.5">
+                        {t.description || "No description provided."}
+                      </p>
                     </div>
 
                     <div>
@@ -356,35 +499,52 @@ const Issues = () => {
                             {emp.name.charAt(0)}
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-slate-700 truncate">{emp.name}</p>
-                            <p className="text-[10px] text-slate-400">{emp.role}</p>
+                            <p className="text-xs font-bold text-slate-700 truncate">
+                              {emp.name}
+                            </p>
+                            <p className="text-[10px] text-slate-400">
+                              {emp.role}
+                            </p>
                           </div>
                         </div>
                       ) : (
-                        <span className="text-slate-400 italic text-xs">Unassigned</span>
+                        <span className="text-slate-400 italic text-xs">
+                          Unassigned
+                        </span>
                       )}
                     </div>
 
-                    <div>
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <MapPin size={10} className="text-emerald-500" />
-                        <span className="text-xs text-slate-600 font-medium">{t.startDate ? formatDate(t.startDate) : 'TBD'}</span>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-300"></div>
+                        <span className="text-xs text-slate-500 font-medium">
+                          {t.startDate ? formatDate(t.startDate) : "—"}
+                        </span>
                       </div>
-                      <div className="flex flex-col">
-                        <span className="text-[10px] font-black uppercase text-slate-400">Deadline</span>
-                        <span className="text-xs text-slate-600 font-medium">{t.dueDate ? formatDate(t.dueDate) : 'TBD'}</span>
+
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-1.5 h-1.5 rounded-full bg-rose-300"></div>
+                        <span className="text-xs text-slate-500 font-semibold">
+                          {t.dueDate ? formatDate(t.dueDate) : "—"}
+                        </span>
                       </div>
                     </div>
 
-                    <div><StatusBadge status={t.priority} /></div>
+                    <div>
+                      <StatusBadge status={t.priority} />
+                    </div>
 
-                    <div><StatusBadge status={status} /></div>
+                    <div>
+                      <StatusBadge status={status} />
+                    </div>
 
                     <div className="text-right flex justify-end gap-2">
                       <button
                         onClick={() => {
                           if (!emp) return alert("No employee assigned.");
-                          alert(`Email sent to ${emp.email} for ${t.title}(simulated).`);
+                          alert(
+                            `Email sent to ${emp.email} for ${t.title}(simulated).`,
+                          );
                         }}
                         className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg transition-colors border border-transparent hover:border-slate-200"
                         title="Send Email"
@@ -416,7 +576,7 @@ const Issues = () => {
         onSubmit={handleSubmit}
         onDelete={handleDelete}
         projects={projects}
-        employees={employees}
+        employees={assignableEmployees}
       />
     </div>
   );

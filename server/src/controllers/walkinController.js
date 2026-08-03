@@ -52,6 +52,39 @@ const sanitizeTime = (timeStr) => {
     return timeStr;
 };
 
+const parseSpreadsheetDate = (value) => {
+    if (!value) return null;
+
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime()) ? null : value;
+    }
+
+    if (typeof value !== 'string') {
+        const parsed = new Date(value);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (isoMatch) {
+        const [, year, month, day] = isoMatch;
+        const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    const dayFirstMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (dayFirstMatch) {
+        const [, day, month, year] = dayFirstMatch;
+        const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
 // --- Helper for Sanitization ---
 const sanitizeData = (data) => {
     const cleaned = { ...data };
@@ -321,7 +354,7 @@ exports.bulkImportWalkins = async (req, res) => {
             contactNumber: item.contactNumber || '0000000000',
             showroom: item.showroom || 'MTRS',
             project: item.project || '',
-            dateOfVisit: item.dateOfVisit ? new Date(item.dateOfVisit) : new Date(),
+            dateOfVisit: parseSpreadsheetDate(item.dateOfVisit) || new Date(),
             inTime: sanitizeTime(item.inTime) || '',
             outTime: sanitizeTime(item.outTime) || '',
             remarks: item.remarks || '',
@@ -352,7 +385,7 @@ exports.bulkImportWorkReports = async (req, res) => {
             status: item.status || 'Y',
             star: parseInt(item.star) || 0,
             remarks: item.remarks || '',
-            date: item.date ? new Date(item.date) : new Date(),
+            date: parseSpreadsheetDate(item.date) || new Date(),
             creId: item.creId || req.user.id
         }));
 

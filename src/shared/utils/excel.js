@@ -1,5 +1,43 @@
 import * as XLSX from 'xlsx';
 
+const padDatePart = (value) => String(value).padStart(2, '0');
+
+const formatDateForApi = (date) => {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
+    return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
+};
+
+const normalizeExcelDateValue = (value) => {
+    if (value instanceof Date) {
+        return formatDateForApi(value) || value;
+    }
+
+    if (typeof value !== 'string') {
+        return value;
+    }
+
+    const trimmed = value.trim();
+    if (!trimmed) return value;
+
+    const slashMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (slashMatch) {
+        const [, day, month, year] = slashMatch;
+        return `${year}-${padDatePart(month)}-${padDatePart(day)}`;
+    }
+
+    const dashMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (dashMatch) {
+        const [, year, month, day] = dashMatch;
+        return `${year}-${padDatePart(month)}-${padDatePart(day)}`;
+    }
+
+    return value;
+};
+
+const normalizeExcelRow = (row) => Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [key, normalizeExcelDateValue(value)])
+);
+
 /**
  * Exports data to an Excel file
  * @param {Array} data - Array of objects to export
@@ -41,7 +79,7 @@ export const readExcel = (file) => {
                     raw: false,
                     dateNF: 'yyyy-mm-dd' // Standardize date format for backend
                 });
-                resolve(json);
+                resolve(json.map(normalizeExcelRow));
             } catch (error) {
                 reject(error);
             }

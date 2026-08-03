@@ -265,8 +265,6 @@ const Employees = () => {
                     <option value="VIEW_ONLY_ADMIN">View Only Admin</option>
                     <option value="SITE_SUPERVISOR">AE (Application Engineer)</option>
                     <option value="CLIENT_RELATIONSHIP_EXECUTIVE">Client Relationship Executive (CRE)</option>
-                    <option value="BUSINESS_HEAD">Business Head (BH)</option>
-                    <option value="LEAD_OPERATION">Lead Operation</option>
                   </select>
                 </div>
 

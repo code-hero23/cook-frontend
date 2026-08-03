@@ -29,6 +29,7 @@ const emptyProject = {
   billingAddress: "",
   billingPhone: "",
   gstin: "",
+  googleMapsLink: "",
   startDate: "",
   deadline: "",
   cpNumber: "",
@@ -55,6 +56,30 @@ const emptyProject = {
   // Notification Toggles
   sendEmail: true,
   sendWhatsApp: true
+};
+
+const buildProjectFormData = (project) => {
+  const formData = new FormData();
+
+  Object.keys(project).forEach((key) => {
+    if (key === "attachments") {
+      (project.attachments || []).forEach((file) => {
+        formData.append("attachments", file);
+      });
+      return;
+    }
+
+    if (key === "recipients") {
+      formData.append("recipients", JSON.stringify(project.recipients || []));
+      return;
+    }
+
+    if (project[key] !== undefined && project[key] !== null) {
+      formData.append(key, project[key]);
+    }
+  });
+
+  return formData;
 };
 
 const Projects = () => {
@@ -103,7 +128,7 @@ const [refreshKey, setRefreshKey] = useState(0);
     setDrawerOpen(true);
   };
 
-  const handleSubmit = (formData) => {
+const handleSubmit = async (formData) => {
     // Basic validation
     if (!formData.name || !formData.clientFirstName || !formData.clientLastName || !formData.startDate || !formData.clientPhone || !formData.clientEmail) {
       alert("Please fill in all required fields marked with *");
@@ -166,7 +191,14 @@ const [refreshKey, setRefreshKey] = useState(0);
 
     // Creating vs Updating
     if (editingId) {
-      updateProject(editingId, secureForm);
+      const hasAttachments = secureForm.attachments?.length > 0;
+      const hasRecipients = secureForm.recipients?.length > 0;
+
+      if (hasAttachments || hasRecipients) {
+        updateProject(editingId, buildProjectFormData(secureForm));
+      } else {
+        updateProject(editingId, secureForm);
+      }
     } else {
       if (!secureForm.clientPassword) {
         alert("Client Password is required for new projects.");
@@ -179,22 +211,7 @@ const [refreshKey, setRefreshKey] = useState(0);
 
       if (hasAttachments || hasRecipients) {
         // Use FormData for file support
-        const formData = new FormData();
-        
-        // Add all base fields
-        Object.keys(secureForm).forEach(key => {
-          if (key === 'attachments') {
-            secureForm.attachments.forEach(file => {
-              formData.append('attachments', file);
-            });
-          } else if (key === 'recipients') {
-             formData.append('recipients', JSON.stringify(secureForm.recipients));
-          } else if (secureForm[key] !== undefined && secureForm[key] !== null) {
-            formData.append(key, secureForm[key]);
-          }
-        });
-
-        addProject(formData);
+        addProject(buildProjectFormData(secureForm));
       } else {
         addProject(secureForm);
       }

@@ -148,10 +148,11 @@ const Dashboard = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {projects.map((project, idx) => {
-                    const pStats = getProjectStats(project.projectId);
+                    const projectKey = project.id || project.projectId || `${project.name}-${idx}`;
+                    const pStats = getProjectStats(project.id || project.projectId);
                     return (
                       <motion.tr
-                        key={project.projectId}
+                        key={projectKey}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         transition={{ delay: 0.1 * idx }}

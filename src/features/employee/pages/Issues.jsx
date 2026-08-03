@@ -4,8 +4,14 @@ import { useSearchParams } from "react-router-dom";
 import { Bug, AlertCircle, CheckCircle, ChevronDown, ChevronUp, Calendar } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import RefreshButton from "../../../shared/components/RefreshButton";
-import { formatDate } from "../../../shared/utils/dateFormatter";
 
+const normalizeIssueStatus = (status) => (status || "").toUpperCase();
+const formatResolutionDate = (dateValue) => {
+    if (!dateValue || !dateValue.includes("-")) return dateValue || "";
+    const [year, month, day] = dateValue.split("-");
+    if (!year || !month || !day) return dateValue;
+    return `${day}/${month}/${year}`;
+};
 
 const Issues = () => {
     // Pagination state: page per project
@@ -15,8 +21,14 @@ const Issues = () => {
     const handlePageChange = (projectId, newPage) => {
         setProjectPages(prev => ({ ...prev, [projectId]: newPage }));
     };
-    // Form state
-    const [resolverName] = useState("Aswanth"); // Default name
+    const currentUser = (() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "{}");
+        } catch {
+            return {};
+        }
+    })();
+    const resolverName = currentUser?.name || "Employee";
 
     // Get current date and time split for inputs
     const now = new Date();
@@ -52,7 +64,9 @@ const Issues = () => {
         if (!issueToResolve || !issueContext.trim() || !isConfirmed) return;
 
         // Construct final display time
-        const formattedTime = `${formatDate(resolutionDate)}, ${resHour}:${resMinute} ${resPeriod}`;
+        const safeHour = String(Math.min(Math.max(parseInt(resHour, 10) || 12, 1), 12)).padStart(2, "0");
+        const safeMinute = String(Math.min(Math.max(parseInt(resMinute, 10) || 0, 0), 59)).padStart(2, "0");
+        const formattedTime = `${formatResolutionDate(resolutionDate)}, ${safeHour}:${safeMinute} ${resPeriod}`;
 
         updateIssueStatus(issueToResolve.id, "Completed", {
             resolverName,
@@ -85,10 +99,10 @@ const Issues = () => {
 
     let filteredIssues = issues;
 
-    if (filter === "Pending") {
-        filteredIssues = filteredIssues.filter(i => i.status === "Pending");
-    } else if (filter === "Completed") {
-        filteredIssues = filteredIssues.filter(i => i.status === "Completed");
+    if ((filter || "").toUpperCase() === "PENDING") {
+        filteredIssues = filteredIssues.filter(i => normalizeIssueStatus(i.status) === "PENDING");
+    } else if ((filter || "").toUpperCase() === "COMPLETED") {
+        filteredIssues = filteredIssues.filter(i => normalizeIssueStatus(i.status) === "COMPLETED");
     }
 
     if (search) {
@@ -109,7 +123,7 @@ const Issues = () => {
     };
 
     const handleStatusToggle = (issue) => {
-        const newStatus = issue.status === "Pending" ? "Completed" : "Pending";
+        const newStatus = normalizeIssueStatus(issue.status) === "PENDING" ? "Completed" : "Pending";
         updateIssueStatus(issue.id, newStatus);
     };
 
@@ -163,7 +177,7 @@ const Issues = () => {
                                             value={resHour}
                                             onChange={(e) => {
                                                 const val = e.target.value.replace(/\D/g, '');
-                                                if (val === '' || (parseInt(val) >= 0 && parseInt(val) <= 12)) setResHour(val);
+                                                if (val === '' || (parseInt(val) >= 1 && parseInt(val) <= 12)) setResHour(val);
                                             }}
                                             onBlur={() => { if (resHour) setResHour(resHour.padStart(2, '0')); }}
                                             placeholder="12"
@@ -320,7 +334,7 @@ const Issues = () => {
                                                         </p>
                                                     </div>
 
-                                                    {issue.status !== 'Completed' ? (
+                                                    {normalizeIssueStatus(issue.status) !== 'COMPLETED' ? (
                                                         <button
                                                             onClick={() => { setShowConfirmModal(true); setIssueToResolve(issue); }}
                                                             className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-orange-600 text-white hover:bg-orange-700 w-full sm:w-auto"

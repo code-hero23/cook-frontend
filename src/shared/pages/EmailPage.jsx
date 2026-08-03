@@ -26,6 +26,7 @@ const EmailPage = () => {
 
     // Fetch Emails
     useEffect(() => {
+        setSelectedEmail(null);
         fetchEmails();
         if (activeTab === 'inbox') {
             markEmailsRead();

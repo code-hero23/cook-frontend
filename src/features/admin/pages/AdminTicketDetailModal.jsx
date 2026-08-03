@@ -3,6 +3,10 @@ import axios from "../../../shared/utils/axios";
 import { X, Send, User, ShieldCheck, Paperclip, Clock, CheckCircle, RefreshCcw, AlertCircle } from "lucide-react";
 import toast from "react-hot-toast";
 
+const isAssignableEmployee = (employee) =>
+    (employee?.role || "").toUpperCase() === "EMPLOYEE" &&
+    (employee?.status || "").toUpperCase() === "ACTIVE";
+
 const AdminTicketDetailModal = ({ ticket, onClose, onUpdate }) => {
     const [comments, setComments] = useState(ticket.comments || []);
     const [newComment, setNewComment] = useState("");
@@ -34,7 +38,9 @@ const AdminTicketDetailModal = ({ ticket, onClose, onUpdate }) => {
             // Also fetch employees for potential assignment
             axios.get('/employees')
                 .then(res => {
-                    if (Array.isArray(res.data)) setEmployees(res.data);
+                    if (Array.isArray(res.data)) {
+                        setEmployees(res.data.filter(isAssignableEmployee));
+                    }
                     else console.error("Employees response is not an array", res.data);
                 })
                 .catch(err => console.error(err));
@@ -75,12 +81,17 @@ const AdminTicketDetailModal = ({ ticket, onClose, onUpdate }) => {
     const handleConvert = async () => {
         setUpdatingStatus(true);
         try {
-            await axios.post(`/tickets/${ticket.id}/convert`, {
+            const currentUser = JSON.parse(localStorage.getItem("user") || "{}");
+            const res = await axios.post(`/tickets/${ticket.id}/convert`, {
                 employeeId: selectedEmployee,
-                dueDate: selectedDate
+                dueDate: selectedDate,
+                senderId: currentUser.id
             });
             toast.success("Converted to Issue successfully!");
-            onUpdate && onUpdate(ticket.id, { status: "In Progress", taskId: "JUST_CREATED" });
+            onUpdate && onUpdate(ticket.id, {
+                status: res.data?.ticket?.status || "In Progress",
+                taskId: res.data?.ticket?.taskId || "JUST_CREATED"
+            });
             onClose();
         } catch (err) {
             console.error(err);

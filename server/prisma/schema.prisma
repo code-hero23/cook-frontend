@@ -55,6 +55,7 @@ model Project {
   billingAddress      String?
   billingPhone        String?
   gstin               String?
+  googleMapsLink      String?
   latitude            Float?
   longitude           Float?
   startDate           DateTime?

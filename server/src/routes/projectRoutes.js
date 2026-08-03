@@ -26,7 +26,7 @@ router.get('/', projectController.getProjects);
 router.post('/', upload.any(), projectController.createProject); // Allow file uploads on create
 router.post('/bulk', projectController.bulkCreateProjects);
 router.get('/:id', projectController.getProjectById);
-router.put('/:id', projectController.updateProject);
+router.put('/:id', upload.any(), projectController.updateProject);
 router.put('/:id/payment', projectController.updateProjectPayment);
 router.get('/:id/payments', projectController.getProjectPayments);
 router.delete('/:id', projectController.deleteProject);
