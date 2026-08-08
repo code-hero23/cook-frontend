@@ -4,6 +4,79 @@ const { sendNotificationEmail, getEmailTemplate } = require('../services/emailSe
 const { sendUserPushNotification } = require('../services/notificationService');
 const prisma = new PrismaClient();
 
+const emailRuntimeFieldSet = new Set(
+    prisma._runtimeDataModel?.models?.Email?.fields?.map((field) => field.name) || []
+);
+
+const withOptionalEmailProjectId = (data, projectId) => {
+    if (projectId && emailRuntimeFieldSet.has('projectId')) {
+        return { ...data, projectId };
+    }
+    return data;
+};
+
+const getTaskAssignmentContent = (task) =>
+    `You have been assigned a new task.\n\nType: ${task.type}\nPriority: ${task.priority}\nDue Date: ${task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'N/A'}\n\nDescription: ${task.description || 'No description provided.'}`;
+
+const sendTaskAssignmentNotification = async ({ task, targetEmployeeId, senderId }) => {
+    if (!targetEmployeeId) return;
+
+    const [sender, emp] = await Promise.all([
+        senderId
+            ? prisma.user.findUnique({ where: { id: senderId } })
+            : prisma.user.findFirst({ where: { role: { in: ['SUPER_ADMIN', 'MANAGER', 'ADMIN'] } } }),
+        prisma.user.findUnique({ where: { id: targetEmployeeId } })
+    ]);
+
+    if (!sender || !emp) return;
+
+    const subject = `New Task Assigned: ${task.title}`;
+    const content = getTaskAssignmentContent(task);
+
+    await prisma.email.create({
+        data: withOptionalEmailProjectId({
+            senderId: sender.id,
+            receiverId: targetEmployeeId,
+            subject,
+            content,
+            isRead: false
+        }, task.projectId || null)
+    });
+
+    if (emp.email) {
+        await sendNotificationEmail(
+            emp.email,
+            subject,
+            `You have been assigned a new task.\n\nPriority: ${task.priority}\nDue: ${task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'N/A'}`,
+            getEmailTemplate(
+                subject,
+                `<p style="font-size: 16px;">You have been assigned a new task by <strong>${sender.name}</strong>.</p>
+                 <div style="background-color: #f8fafc; padding: 16px; border-radius: 8px; margin: 20px 0;">
+                    <p style="margin: 0 0 10px;"><strong>Type:</strong> ${task.type}</p>
+                    <p style="margin: 0 0 10px;"><strong>Priority:</strong> <span style="color: ${task.priority === 'HIGH' ? 'red' : 'orange'};">${task.priority}</span></p>
+                    <p style="margin: 0;"><strong>Due Date:</strong> ${task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'No Due Date'}</p>
+                 </div>
+                 <p style="font-weight: bold; margin-bottom: 5px;">Description:</p>
+                 <p style="background-color: #fff; padding: 12px; border: 1px solid #e2e8f0; border-radius: 6px; font-style: italic;">${task.description || 'No description provided.'}</p>
+                 <div style="text-align: center; margin-top: 24px;">
+                    <a href="${process.env.FRONTEND_URL || 'https://projects.orbixdesigns.com'}/dashboard" style="background-color: #ea580c; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">View Task in Dashboard</a>
+                 </div>`
+            ),
+            null
+        );
+    }
+
+    try {
+        await sendUserPushNotification(
+            targetEmployeeId,
+            `New Task Assigned!`,
+            `Task: ${task.title} (${task.priority})`
+        );
+    } catch (pushErr) {
+        console.error("[Notification] Push failed:", pushErr);
+    }
+};
+
 // Get tasks (with optional filtering)
 exports.getTasks = async (req, res) => {
     try {
@@ -55,60 +128,12 @@ exports.createTask = async (req, res) => {
         try {
             const targetEmployeeId = req.body.employeeId;
             if (targetEmployeeId) {
-                const sender = await prisma.user.findFirst({
-                    where: { role: { in: ['SUPER_ADMIN', 'MANAGER', 'ADMIN'] } }
+                console.log(`[Notification] Sending awaited notification for Task: ${task.title}`);
+                await sendTaskAssignmentNotification({
+                    task,
+                    targetEmployeeId,
+                    senderId: req.user?.id
                 });
-
-                if (sender) {
-                    console.log(`[Notification] Sending awaited notification for Task: ${task.title}`);
-
-                    // 1. Create Internal Email Record
-                    await prisma.email.create({
-                        data: {
-                            senderId: sender.id,
-                            receiverId: targetEmployeeId,
-                            subject: `New Task Assigned: ${task.title}`,
-                            content: `You have been assigned a new task.\n\nType: ${task.type}\nPriority: ${task.priority}\nDue Date: ${task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'N/A'}\n\nDescription: ${task.description || 'No description provided.'}`,
-                            isRead: false
-                        }
-                    });
-
-                    // 2. Send Real Email (Gmail) - Awaited for Production Reliability
-                    const emp = await prisma.user.findUnique({ where: { id: targetEmployeeId } });
-                    if (emp && emp.email) {
-                        await sendNotificationEmail(
-                            emp.email,
-                            `New Task Assigned: ${task.title}`,
-                            `You have been assigned a new task.\n\nPriority: ${task.priority}\nDue: ${task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'N/A'}`,
-                            getEmailTemplate(
-                                `New Task Assigned: ${task.title}`,
-                                `<p style="font-size: 16px;">You have been assigned a new task by <strong>${sender.name}</strong>.</p>
-                                 <div style="background-color: #f8fafc; padding: 16px; border-radius: 8px; margin: 20px 0;">
-                                    <p style="margin: 0 0 10px;"><strong>Type:</strong> ${task.type}</p>
-                                    <p style="margin: 0 0 10px;"><strong>Priority:</strong> <span style="color: ${task.priority === 'HIGH' ? 'red' : 'orange'};">${task.priority}</span></p>
-                                    <p style="margin: 0;"><strong>Due Date:</strong> ${task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'No Due Date'}</p>
-                                 </div>
-                                 <p style="font-weight: bold; margin-bottom: 5px;">Description:</p>
-                                 <p style="background-color: #fff; padding: 12px; border: 1px solid #e2e8f0; border-radius: 6px; font-style: italic;">${task.description || 'No description provided.'}</p>
-                                 <div style="text-align: center; margin-top: 24px;">
-                                    <a href="${process.env.FRONTEND_URL || 'https://projects.orbixdesigns.com'}/dashboard" style="background-color: #ea580c; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">View Task in Dashboard</a>
-                                 </div>`
-                            ),
-                            null
-                        );
-                    }
-
-                    // 3. Send Push Notification
-                    try {
-                        await sendUserPushNotification(
-                            targetEmployeeId,
-                            `New Task Assigned!`,
-                            `Task: ${task.title} (${task.priority})`
-                        );
-                    } catch (pushErr) {
-                        console.error("[Notification] Push failed:", pushErr);
-                    }
-                }
             }
         } catch (notifErr) {
             console.error("[Notification] Awaited notification failed:", notifErr);
@@ -197,6 +222,8 @@ exports.updateTask = async (req, res) => {
             }
         });
 
+        const assignmentChanged = allowedUpdates.employeeId && allowedUpdates.employeeId !== currentTask.employeeId;
+
         // ------------------------------------------------------------------
         // NEW: Auto-Start Project Timeline Logic
         // ------------------------------------------------------------------
@@ -239,6 +266,21 @@ exports.updateTask = async (req, res) => {
         // Send response immediately
         res.json(task);
 
+        if (assignmentChanged && task.employeeId) {
+            (async () => {
+                try {
+                    await sendTaskAssignmentNotification({
+                        task,
+                        targetEmployeeId: task.employeeId,
+                        senderId: req.user?.id
+                    });
+                    console.log(`[Notification] Assignment inbox/email sent for Task ${task.id}`);
+                } catch (assignmentErr) {
+                    console.error("[Notification] Assignment email failed:", assignmentErr);
+                }
+            })();
+        }
+
         // 3. Background Notifications (Non-blocking)
         if (task.status === "COMPLETED") {
             (async () => {
@@ -265,13 +307,13 @@ exports.updateTask = async (req, res) => {
 
                             // 1. Create Internal Email
                             await prisma.email.create({
-                                data: {
+                                data: withOptionalEmailProjectId({
                                     senderId: fullTask.employeeId || admin.id,
                                     receiverId: admin.id,
                                     subject: `Task Completed: ${fullTask.title} (${projectName})`,
                                     content: `Task Completion Report:\n\nTask: ${fullTask.title}\nProject: ${projectName}\nCompleted By: ${completorName}\nTime: ${new Date().toLocaleString()}\n\nThe task has been successfully marked as completed.`,
                                     isRead: false
-                                }
+                                }, fullTask.projectId || null)
                             });
 
                             // 2. Send Real Email (Gmail Integration)

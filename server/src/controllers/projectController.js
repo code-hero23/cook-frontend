@@ -7,6 +7,9 @@ const path = require('path');
 const projectRuntimeFieldSet = new Set(
     prisma._runtimeDataModel?.models?.Project?.fields?.map((field) => field.name) || []
 );
+const emailRuntimeFieldSet = new Set(
+    prisma._runtimeDataModel?.models?.Email?.fields?.map((field) => field.name) || []
+);
 
 const parseSpreadsheetDate = (value) => {
     if (value === undefined || value === null || value === "") return null;
@@ -573,6 +576,14 @@ exports.deleteProject = async (req, res) => {
             // Delete all evidence for these tasks
             await prisma.taskEvidence.deleteMany({
                 where: { taskId: { in: taskIds } }
+            });
+        }
+
+        // Delete project-linked emails explicitly as a safety net.
+        // The new Email.project relation also cascades on project deletion.
+        if (emailRuntimeFieldSet.has('projectId')) {
+            await prisma.email.deleteMany({
+                where: { projectId }
             });
         }
 

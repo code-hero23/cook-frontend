@@ -3,6 +3,17 @@ const { sendNotificationEmail, getEmailTemplate } = require('../services/emailSe
 const { sendUserPushNotification } = require('../services/notificationService');
 const prisma = new PrismaClient();
 
+const emailRuntimeFieldSet = new Set(
+    prisma._runtimeDataModel?.models?.Email?.fields?.map((field) => field.name) || []
+);
+
+const withOptionalEmailProjectId = (data, projectId) => {
+    if (projectId && emailRuntimeFieldSet.has('projectId')) {
+        return { ...data, projectId };
+    }
+    return data;
+};
+
 const getLinkedTaskStatus = (ticketStatus) => {
     switch ((ticketStatus || "").toUpperCase()) {
         case "RESOLVED":
@@ -245,13 +256,13 @@ exports.convertToIssue = async (req, res) => {
 
             if (sender) {
                 await prisma.email.create({
-                    data: {
+                    data: withOptionalEmailProjectId({
                         senderId: sender.id,
                         receiverId: assignee.id,
                         subject: `New Issue Assigned: ${newTask.title}`,
                         content: `You have been assigned a new issue.\n\nPriority: ${newTask.priority}\nDue Date: ${newTask.dueDate ? new Date(newTask.dueDate).toLocaleDateString() : 'N/A'}\n\nDescription: ${newTask.description || 'No description provided.'}`,
                         isRead: false
-                    }
+                    }, newTask.projectId || null)
                 });
 
                 if (assignee.email) {

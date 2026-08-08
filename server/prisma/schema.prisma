@@ -94,6 +94,7 @@ model Project {
   fa                  User?                @relation("ProjectFA", fields: [faId], references: [id])
   la                  User?                @relation("ProjectLA", fields: [laId], references: [id])
   documents           ProjectDocument[]
+  emails              Email[]
   images              ProjectImage[]
   tasks               Task[]
   tickets             Ticket[]
@@ -185,12 +186,14 @@ model Email {
   content     String
   senderId    String
   receiverId  String?
+  projectId   String?
   isRead      Boolean  @default(false)
   isDraft     Boolean  @default(false)
   isDeleted   Boolean  @default(false)
   attachments String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   receiver    User?    @relation("ReceivedEmails", fields: [receiverId], references: [id])
   sender      User     @relation("SentEmails", fields: [senderId], references: [id], onDelete: Cascade)
 }

@@ -3,10 +3,21 @@ const path = require('path');
 const prisma = new PrismaClient();
 const { sendNotificationEmail, getEmailTemplate } = require('../services/emailService');
 
+const emailRuntimeFieldSet = new Set(
+    prisma._runtimeDataModel?.models?.Email?.fields?.map((field) => field.name) || []
+);
+
+const withOptionalEmailProjectId = (data, projectId) => {
+    if (projectId && emailRuntimeFieldSet.has('projectId')) {
+        return { ...data, projectId };
+    }
+    return data;
+};
+
 // Send an email (or draft)
 exports.sendEmail = async (req, res) => {
     try {
-        const { draftId, subject, content, senderId, receiverId, isDraft, attachments } = req.body;
+        const { draftId, subject, content, senderId, receiverId, projectId, isDraft, attachments } = req.body;
 
         if (!senderId) {
             return res.status(400).json({ error: "Sender ID is required." });
@@ -18,19 +29,22 @@ exports.sendEmail = async (req, res) => {
         }
 
         let email;
+        const emailData = withOptionalEmailProjectId({
+            subject,
+            content,
+            senderId,
+            receiverId: receiverId || null,
+            isDraft: isDraft || false,
+            isRead: false,
+            attachments: attachments ? JSON.stringify(attachments) : null
+        }, projectId || null);
 
         if (draftId) {
             email = await prisma.email.update({
                 where: { id: draftId },
                 data: {
-                    subject,
-                    content,
-                    senderId,
-                    receiverId: receiverId || null,
-                    isDraft: isDraft || false,
-                    isRead: false,
-                    isDeleted: false,
-                    attachments: attachments ? JSON.stringify(attachments) : null
+                    ...emailData,
+                    isDeleted: false
                 },
                 include: {
                     sender: { select: { name: true, email: true } },
@@ -40,13 +54,8 @@ exports.sendEmail = async (req, res) => {
         } else {
             email = await prisma.email.create({
                 data: {
-                    subject,
-                    content,
-                    senderId,
-                    receiverId: receiverId || undefined,
-                    isDraft: isDraft || false,
-                    isRead: false,
-                    attachments: attachments ? JSON.stringify(attachments) : null
+                    ...emailData,
+                    receiverId: receiverId || undefined
                 },
                 include: {
                     sender: { select: { name: true, email: true } },
