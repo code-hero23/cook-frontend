@@ -102,7 +102,6 @@ const deleteBackup = (filename) => {
     return { success: true, message: `Backup ${filename} deleted` };
 };
 
-<<<<<<< HEAD
 // Function to restore a backup
 const restoreBackup = async (filename, options = {}) => {
     const mode = options.mode || 'merge';
@@ -312,16 +311,11 @@ const restoreBackup = async (filename, options = {}) => {
     return result;
 };
 
-=======
->>>>>>> e0bddd87f7e1792a33e8ad90c4d50b478285c5a7
 module.exports = {
     createBackup,
     listBackups,
     deleteBackup,
-<<<<<<< HEAD
     restoreBackup,
-=======
->>>>>>> e0bddd87f7e1792a33e8ad90c4d50b478285c5a7
     initScheduler,
     BACKUP_DIR
 };

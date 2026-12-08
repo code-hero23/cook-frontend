@@ -24,10 +24,7 @@
     "multer": "^2.0.2",
     "node-cron": "^4.2.1",
     "nodemailer": "^7.0.12",
-<<<<<<< HEAD
     "pg": "^8.23.0",
-=======
->>>>>>> e0bddd87f7e1792a33e8ad90c4d50b478285c5a7
     "web-push": "^3.6.7"
   },
   "devDependencies": {
