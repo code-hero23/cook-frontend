@@ -4,6 +4,7 @@ import { clearClientAuth, clearInternalAuth } from "./auth";
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL || (import.meta.env.PROD ? "/api" : "http://localhost:5000/api"),
+    withCredentials: true,
     headers: {},
 });
 
